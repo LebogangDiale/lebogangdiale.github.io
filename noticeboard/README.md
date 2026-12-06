@@ -1,29 +1,19 @@
-# NeighbourNet (demo)
+# NeighbourNet
 
-Static demo: no server, no Firebase yet. Posts are saved in each visitor's own browser (localStorage), so people do not see each other's posts yet. Use it to test the screens and flow.
+Community noticeboard for South African neighbourhoods. Static website (GitHub Pages) with Firebase for sign-in and data.
 
-## Put it on your website
-1. Copy this folder into your website repo, so you have `noticeboard/index.html`, `style.css`, `app.js`.
-2. Commit and push. It will be at `yourname.github.io/your-repo/noticeboard/`.
-3. Link to that address from your site.
+## Files
+- `index.html`, `style.css`, `app.js`: the site. `app.js` is a module, so the site must be opened from the web, not by double-clicking.
+- `firebase-config.js`: your Firebase settings. See `FIREBASE-SETUP.md`.
+- `firestore.rules`: the security rules. Paste them into Firebase > Firestore > Rules. They are what stop people cheating, so keep them up to date.
+- `locations/`: the provinces, municipalities and towns.
+- `images/`, `logo-mark.svg`, `manifest.webmanifest`: pictures, logo and install icons.
 
-## Edit
-- `SITES` at the top of `app.js`: your list of sites (streets, extensions or sections) in your area.
-- `ADMIN_PIN`: demo only. Anyone can read it in the code. Real approval security needs Firebase security rules.
-
-## Next step
-Replace the load/save functions in `app.js` with Firestore calls so everyone shares the same posts. Do that in a NEW Firebase project, not the gift-draw one.
-
-Note: the page loads Bootstrap from a CDN (cdn.jsdelivr.net), so it needs an internet connection.
-- `logo-mark.svg`: the logo icon used in the top bar and as the browser tab icon. Keep it in the same folder as `index.html`.
-
-## Photos
-Files in `images/` came from Unsplash (free licence). Keep the Unsplash link and photographer name for each one here:
-- `hero-street.webp`: street scene (banner). Source link: [add]
-- `water.webp`: tap. Source link: [add]
-- `power.webp`: worker on a pole. Source link: [add]
-- `business.webp`: apples at a stall (cropped to remove faces). Source link: [add]
-Do not call the street photo "Kagiso" unless it really is.
+## How accounts work
+- Anyone can read. To post or say "Me too" you must sign in with Google, or with email and password and open the verification link.
+- Posts go live straight away, with no approval step.
+- The super admin is lm.diale.ld@gmail.com (set in `firestore.rules` and `app.js`). The admin can suspend accounts, delete any post and add areas. Suspended accounts cannot post or vote.
+- To add another admin later, create a document `admins/{their user id}` in Firestore by hand.
 
 ## Locations
 Every province, municipality, metro, city and town has its own folder with an `index.json` listing what is inside it. Extensions and sections are the smallest unit, so they are just lines in their town's list.
@@ -51,7 +41,7 @@ locations/
 - Posts store the full chosen path, so picking "Gauteng" shows everything in Gauteng, and picking "Kagiso" shows only Kagiso.
 
 ## Share preview, SEO and installing
-- In `index.html`, replace `https://YOUR-USERNAME.github.io/YOUR-REPO/noticeboard/` in the three `og:url`, `og:image` lines with your real address. Without this, WhatsApp will not show the preview picture (`images/og-share.jpg`).
+- In `index.html`, the `og:url` and `og:image` lines hold the address of the noticeboard (`https://lebogangdiale.github.io/noticeboard/`). If it moves to your own domain, change those two lines, otherwise WhatsApp will not show the preview picture (`images/og-share.jpg`).
 - Test a link by pasting it into a WhatsApp chat to yourself. WhatsApp remembers old previews for a while, so test after you have set the final address.
 - `manifest.webmanifest` and the icons in `images/` let people use "Add to Home Screen" and get an app-style icon.
 - When you buy your domain: add a `robots.txt` and `sitemap.xml` at the top of the site, and register the site in Google Search Console (free).
