@@ -23,23 +23,26 @@
 <script>try{var t=localStorage.getItem("neighbournet-demo-v1:theme");t=t?JSON.parse(t):(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-bs-theme",t)}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
 <link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<script type="module" src="app.js"></script>
 </head>
 <body>
 <a class="visually-hidden-focusable btn btn-warning m-2" href="#board">Skip to the board</a>
-<nav class="navbar nn-nav sticky-top"><div class="container">
+<div class="topwrap sticky-top"><nav class="navbar nn-nav"><div class="container">
   <a class="navbar-brand d-flex align-items-center gap-2" href="#"><img src="logo-mark.svg" alt="" width="56" height="37"><span class="brand-word"><span class="n1">Neighbour</span><span class="n2">Net</span></span></a>
-  <div class="d-flex align-items-center gap-2"><span id="navUser" class="d-flex align-items-center gap-2"></span><button type="button" class="btn btn-warning fw-semibold js-post">+ Post</button></div>
+  <div class="d-flex align-items-center gap-2"><span id="navUser" class="d-flex align-items-center gap-2"></span><button type="button" class="btn btn-warning fw-semibold js-post d-none d-sm-inline-block">+ Post</button></div>
 </div></nav>
+<div class="areabar"><div class="container"><button type="button" class="areabtn js-loc" aria-haspopup="dialog"><span class="ico" data-icon="pin" aria-hidden="true"></span><span class="min-w-0"><span class="lab d-block">Showing posts in</span><b id="barArea" class="d-block text-truncate">All of South Africa</b></span><span class="chg">Change area</span></button></div></div>
+</div>
 
 <header class="hero text-white"><div class="container pt-4 pb-5"><div class="row align-items-center g-4">
   <div class="col-lg-7">
     <div class="d-flex flex-wrap gap-2 mb-3"><span class="badge rounded-pill text-bg-warning">See it. Report it. Build a better community.</span><span id="livePill" class="badge rounded-pill bg-light text-dark live"></span></div>
     <h1 class="display-4 fw-bold">Your street. Your voice. <span class="accent">One board.</span></h1>
     <p class="lead mb-4">Report issues, find a room, hire local help and share notices with your neighbours.</p>
-    <div class="row g-2 align-items-end nn-pick">
-      <div class="col-12 col-sm-7"><label for="locBtn" class="form-label small mb-1">Your area</label><button type="button" id="locBtn" class="btn btn-light btn-lg w-100 text-start text-truncate">All of South Africa</button></div>
-      <div class="col-12 col-sm-5"><a href="#board" class="btn btn-light btn-lg w-100 fw-semibold">Browse the board</a></div>
+    <div class="nn-pick">
+      <button type="button" id="locBtn" class="areabig" aria-haspopup="dialog"><span class="ico" data-icon="pin" aria-hidden="true"></span><span class="txt"><span class="lab">Your area</span><b id="locName">All of South Africa</b><span class="hint" id="locHint"></span></span><span class="chev" data-icon="chev" aria-hidden="true"></span></button>
+      <div id="recent" class="d-flex flex-wrap gap-2 mt-2"></div>
+      <a href="#board" class="btn btn-warning btn-lg fw-semibold mt-3">Browse the board</a>
     </div>
   </div>
   <div class="col-lg-5 d-none d-lg-block"><div class="hero-card"><img src="logo-mark.svg" alt="" class="w-100"></div></div>
@@ -50,17 +53,20 @@
 <noscript><div class="alert alert-warning m-3">NeighbourNet needs JavaScript to show the noticeboard. Please turn it on in your browser.</div></noscript>
 
 <main class="container nn-main">
+  <div id="setupBar" class="alert alert-info" hidden>NeighbourNet is not connected to Firebase yet. Open <b>firebase-config.js</b> and paste your Firebase settings (see FIREBASE-SETUP.md).</div>
+  <div id="verifyBar" class="alert alert-warning d-flex flex-wrap align-items-center gap-2" hidden><span class="me-auto">Please verify your email to post. We sent a link to <b id="verifyEmail"></b>.</span><button type="button" id="verifyDone" class="btn btn-sm btn-warning">I have verified</button><button type="button" id="verifyResend" class="btn btn-sm btn-outline-secondary">Send again</button></div>
+  <div id="suspBar" class="alert alert-danger" hidden>Your account is suspended, so you cannot post. Please contact the admin.</div>
   <section aria-label="Overview"><div class="row g-3" id="stats"></div></section>
 
   <section class="row g-3 mt-2" aria-label="Why NeighbourNet">
     <div class="col-md-4"><div class="trust"><span class="ico" data-icon="users" aria-hidden="true"></span><div><h3>Free for residents</h3><p>Join, post and respond at no cost.</p></div></div></div>
-    <div class="col-md-4"><div class="trust"><span class="ico" data-icon="shield" aria-hidden="true"></span><div><h3>Checked by admins</h3><p>Every post is approved before neighbours see it.</p></div></div></div>
+    <div class="col-md-4"><div class="trust"><span class="ico" data-icon="shield" aria-hidden="true"></span><div><h3>Real accounts</h3><p>Every post comes from a verified account.</p></div></div></div>
     <div class="col-md-4"><div class="trust"><span class="ico" data-icon="chat" aria-hidden="true"></span><div><h3>Works with WhatsApp</h3><p>Contact and share with one tap.</p></div></div></div>
   </section>
 
   <div class="row g-4 mt-1" id="board">
     <div class="col-lg-8">
-      <h2 id="feedTitle" class="h4 fw-bold mb-3"></h2>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"><h2 id="feedTitle" class="h4 fw-bold mb-0"></h2><button type="button" class="btn btn-outline-success btn-sm js-loc">Change area</button></div>
       <input id="q" type="search" class="form-control mb-3" placeholder="Search this list..." aria-label="Search posts" autocomplete="off">
       <div id="list" class="d-grid gap-3" aria-live="polite"></div>
     </div>
@@ -70,7 +76,7 @@
     </aside>
   </div>
 
-  <section class="mt-5" aria-labelledby="see"><h2 id="see" class="h4 fw-bold text-center mb-1">See it. Report it.</h2>
+  <section class="mt-5" aria-labelledby="see"><div class="eyebrow text-center">In your area</div><h2 id="see" class="h4 fw-bold text-center mb-1">See it. Report it.</h2>
     <p class="text-center text-secondary mb-4">Tap a photo to see what neighbours are posting.</p>
     <div class="row g-3">
       <div class="col-md-4"><button type="button" class="photo" data-cat="issue"><img src="images/water.webp" width="640" height="400" loading="lazy" alt="A rusty outdoor tap dripping water"><span>Water problems<small>Leaks, outages, burst pipes</small></span></button></div>
@@ -79,11 +85,11 @@
     </div>
   </section>
 
-  <section class="mt-5" aria-labelledby="how"><h2 id="how" class="h4 fw-bold text-center mb-4">How NeighbourNet works</h2>
+  <section class="mt-5" aria-labelledby="how"><div class="eyebrow text-center">Getting started</div><h2 id="how" class="h4 fw-bold text-center mb-4">How NeighbourNet works</h2>
     <div class="row g-3 text-center">
-      <div class="col-md-4"><div class="card nn-card h-100"><div class="card-body"><div class="step">1</div><h3 class="h6 fw-bold">Create a free account</h3><p class="small text-secondary mb-0">Sign up with your name, number and a PIN so neighbours know posts are real.</p></div></div></div>
+      <div class="col-md-4"><div class="card nn-card h-100"><div class="card-body"><div class="step">1</div><h3 class="h6 fw-bold">Create a free account</h3><p class="small text-secondary mb-0">Sign up with Google or your email so neighbours know posts are real.</p></div></div></div>
       <div class="col-md-4"><div class="card nn-card h-100"><div class="card-body"><div class="step">2</div><h3 class="h6 fw-bold">Post what you see</h3><p class="small text-secondary mb-0">Report a problem, offer a room, advertise a service or share a notice.</p></div></div></div>
-      <div class="col-md-4"><div class="card nn-card h-100"><div class="card-body"><div class="step">3</div><h3 class="h6 fw-bold">Neighbours respond</h3><p class="small text-secondary mb-0">The admin approves posts. People back issues with "Me too" and contact you on WhatsApp.</p></div></div></div>
+      <div class="col-md-4"><div class="card nn-card h-100"><div class="card-body"><div class="step">3</div><h3 class="h6 fw-bold">Neighbours respond</h3><p class="small text-secondary mb-0">Posts go live straight away. People back issues with "Me too" and contact you on WhatsApp.</p></div></div></div>
     </div>
   </section>
 
@@ -95,18 +101,31 @@
 
 <dialog id="authDlg">
   <form id="authForm" class="d-grid gap-3">
-    <h2 class="h5 fw-bold mb-0" id="authTitle">Sign in to post</h2>
+    <h2 class="h5 fw-bold mb-0" id="authTitle">Sign in</h2>
+    <p class="small text-secondary mb-0">You need an account to post or say "Me too". Reading is open to everyone.</p>
+    <button type="button" id="googleBtn" class="btn btn-light border fw-semibold d-flex align-items-center justify-content-center gap-2"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>
+    <p id="inAppNote" class="small text-danger mb-0" hidden>Google sign-in does not work inside WhatsApp or Facebook. Tap the menu (three dots) and choose "Open in browser", or use your email below.</p>
+    <div class="text-center small text-secondary">or use your email</div>
     <div class="btn-group" role="group" aria-label="Account">
       <button type="button" class="btn btn-outline-success" id="tabIn">Sign in</button>
       <button type="button" class="btn btn-outline-success" id="tabNew">Create account</button>
     </div>
-    <div id="nameRow"><label class="form-label" for="aName">Your name</label><input id="aName" class="form-control" maxlength="40" autocomplete="name"></div>
-    <div><label class="form-label" for="aPhone">Cell number</label><input id="aPhone" class="form-control" type="tel" inputmode="tel" maxlength="20" required autocomplete="tel"></div>
-    <div><label class="form-label" for="aPin">PIN (4 to 6 numbers)</label><input id="aPin" class="form-control" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required autocomplete="current-password"></div>
+    <div id="nameRow" hidden><label class="form-label" for="aName">Your name</label><input id="aName" class="form-control" maxlength="40" autocomplete="name"></div>
+    <div><label class="form-label" for="aEmail">Email</label><input id="aEmail" class="form-control" type="email" required autocomplete="email"></div>
+    <div><label class="form-label" for="aPass">Password</label><input id="aPass" class="form-control" type="password" minlength="8" required autocomplete="current-password"></div>
     <p id="aErr" class="small text-danger mb-0" role="alert"></p>
-    <p class="small text-secondary mb-0">Demo only: accounts are saved on this device. Real accounts come with Firebase.</p>
-    <div class="d-flex gap-2 justify-content-end"><button type="button" id="authCancel" class="btn btn-outline-secondary">Cancel</button><button class="btn btn-success" id="authGo">Sign in</button></div>
+    <button type="button" id="forgotBtn" class="btn btn-link btn-sm p-0 text-start">Forgot your password?</button>
+    <div class="d-flex gap-2 justify-content-end"><button type="button" id="authCancel" class="btn btn-outline-secondary">Cancel</button><button class="btn btn-success" id="authGo">Sign in with email</button></div>
   </form>
+</dialog>
+
+<dialog id="adminDlg">
+  <div class="d-grid gap-3">
+    <h2 class="h5 fw-bold mb-0">Admin: accounts</h2>
+    <input id="uq" type="search" class="form-control" placeholder="Search name or email" aria-label="Search accounts" autocomplete="off">
+    <div id="uList" class="d-grid gap-2 admin-list"></div>
+    <div class="d-flex justify-content-end"><button type="button" id="adminClose" class="btn btn-outline-secondary">Close</button></div>
+  </div>
 </dialog>
 
 <dialog id="locDlg">
@@ -127,20 +146,21 @@
     <div><label class="form-label" for="fTitle">Title</label><input id="fTitle" class="form-control" maxlength="80" required></div>
     <div><label class="form-label" for="fDetails">Details</label><textarea id="fDetails" class="form-control" maxlength="400" rows="4" required></textarea></div>
     <div><label class="form-label" for="fContact">WhatsApp or phone (optional)</label><input id="fContact" class="form-control" type="tel" inputmode="tel" maxlength="20"></div>
-    <p class="small text-secondary mb-0">Your post shows after the admin approves it.</p>
+    <p class="small text-secondary mb-0">Your post goes live straight away. Please keep it true and kind.</p>
     <div class="d-flex gap-2 justify-content-end"><button type="button" id="cancel" class="btn btn-outline-secondary">Cancel</button><button class="btn btn-success">Send post</button></div>
   </form>
 </dialog>
 
-<footer class="nn-foot"><div class="container py-4">
+<footer class="nn-foot"><div class="container py-4 pb-5">
   <div class="row g-4">
     <div class="col-md-5"><div class="d-flex align-items-center gap-2 mb-2"><span class="badge-logo"><img src="logo-mark.svg" alt="" width="48" height="32"></span><b class="fs-5">NeighbourNet</b></div><p class="small mb-0 text-white-50">See it. Report it. Build a better community.</p></div>
     <div class="col-6 col-md-3"><h2 class="h6">Explore</h2><ul class="list-unstyled small mb-0 d-grid gap-1"><li><a href="#board">The board</a></li><li><a href="#see">Report what you see</a></li><li><a href="#how">How it works</a></li></ul></div>
     <div class="col-6 col-md-4"><h2 class="h6">For businesses</h2><p class="small text-white-50 mb-2">Reach your whole area.</p><button type="button" class="btn btn-warning btn-sm js-ad">Post an ad</button></div>
   </div>
   <hr class="border-secondary">
-  <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center small"><span class="text-white-50">NeighbourNet demo. Made for South African communities.</span><span><button id="themeBtn" type="button" class="btn btn-link btn-sm text-white-50">Dark mode</button><button id="adminBtn" type="button" class="btn btn-link btn-sm text-white-50">Admin</button></span></div>
+  <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center small"><span class="text-white-50">NeighbourNet demo. Made for South African communities.</span><span><button id="themeBtn" type="button" class="btn btn-link btn-sm text-white-50">Dark mode</button><button id="adminBtn" type="button" class="btn btn-link btn-sm text-white-50" hidden>Admin</button></span></div>
 </div></footer>
+<button type="button" class="fab js-post d-sm-none" aria-label="Post something">+ Post</button>
 <div id="toast" role="status"></div>
 </body>
 </html>
