@@ -86,3 +86,5 @@ dialog::backdrop{background:rgba(11,38,80,.55)}
 .btn:active,.areabig:active,.fab:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){.areabig,.areabig:hover{transition:none;transform:none}.areabig.attn{animation:none}}
 .admin-list{max-height:55vh;overflow:auto}
+.comments{border-top:1px solid var(--nn-line);padding-top:10px}
+.cmt{background:var(--nn-bg);border-radius:12px;padding:8px 10px}
