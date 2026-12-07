@@ -64,6 +64,7 @@ let posts = [], loaded = false, feedErr = "", unsub = null, extra = [], usersLis
 let loc = read(KEY + ":loc", []), tmp = [], formPath = [], cat = "issue", q = "", skipAnim = false, recent = read(KEY + ":recent", []);
 let me = null, profile = null, isAdmin = false, votes = new Set(), authMode = "in", pending = null, pendingName = "";
 let MAP = {}, TREE = [];
+const openC = new Set(), cache = {}, drafts = {};
 
 // ---------- locations ----------
 function index(nodes, path) { nodes.forEach(n => { n.path = [...path, n.id]; MAP[n.id] = n; if (n.c) index(n.c, n.path); }); }
@@ -219,6 +220,60 @@ async function openAdmin() {
 $("#adminBtn").onclick = openAdmin; $("#uq").oninput = drawUsers; $("#adminClose").onclick = () => $("#adminDlg").close();
 
 // ---------- feed ----------
+async function loadComments(id) {
+  try {
+    const s = await getDocs(query(collection(db, "posts", id, "comments"), orderBy("t", "asc"), limit(100)));
+    cache[id] = s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })).sort((a, b) => ms(a) - ms(b));
+  } catch (e) { cache[id] = cache[id] || []; toast("Could not load comments."); }
+}
+async function toggleComments(p) {
+  if (openC.has(p.id)) { openC.delete(p.id); render(); return; }
+  openC.add(p.id); render(); await loadComments(p.id); render();
+}
+function commentPanel(p) {
+  const box = el("div", "comments d-grid gap-2"), list = cache[p.id];
+  if (!list) box.append(el("p", "small text-secondary mb-0", "Loading comments..."));
+  else if (!list.length) box.append(el("p", "small text-secondary mb-0", "No comments yet. Be the first."));
+  else list.forEach(c => {
+    const row = el("div", "cmt"), head = el("div", "d-flex align-items-center gap-2 small");
+    head.append(el("b", "", c.author || "Neighbour"), el("span", "text-secondary", ago(ms(c))));
+    if ((me && c.uid === me.uid) || isAdmin) {
+      const d = el("button", "btn btn-link btn-sm text-danger p-0 ms-auto", "Delete"); d.type = "button";
+      d.onclick = async () => {
+        if (!confirm("Delete this comment?")) return;
+        try {
+          const bt = writeBatch(db);
+          bt.delete(doc(db, "posts", p.id, "comments", c.id));
+          bt.update(doc(db, "posts", p.id), { c: increment(-1), lastC: c.id });
+          await bt.commit(); await loadComments(p.id); render();
+        } catch (e) { toast(friendly(e)); }
+      };
+      head.append(d);
+    }
+    row.append(head, el("p", "mb-0 pre", c.text)); box.append(row);
+  });
+  if (!me) {
+    const b = el("button", "btn btn-outline-success btn-sm align-self-start", "Sign in to comment"); b.type = "button"; b.onclick = () => requireUser(() => {}); box.append(b);
+  } else {
+    const g = el("div", "input-group"), inp = document.createElement("input");
+    inp.className = "form-control"; inp.maxLength = 300; inp.placeholder = "Write a comment..."; inp.setAttribute("aria-label", "Write a comment"); inp.value = drafts[p.id] || "";
+    inp.oninput = () => { drafts[p.id] = inp.value; };
+    const send = el("button", "btn btn-success", "Send"); send.type = "button";
+    const go = () => requireUser(async () => {
+      const text = (drafts[p.id] || "").trim(); if (!text) return;
+      send.disabled = true;
+      try {
+        const ref = doc(collection(db, "posts", p.id, "comments")), bt = writeBatch(db);
+        bt.set(ref, { uid: me.uid, author: profile.name, text, t: serverTimestamp() });
+        bt.update(doc(db, "posts", p.id), { c: increment(1), lastC: ref.id });
+        await bt.commit(); drafts[p.id] = ""; await loadComments(p.id); render();
+      } catch (e) { toast(friendly(e)); send.disabled = false; }
+    });
+    send.onclick = go; inp.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } };
+    g.append(inp, send); box.append(g);
+  }
+  return box;
+}
 function card(p, i = 0) {
   const cinfo = CATS.find(c => c[0] === p.cat) || CATS[0], who = p.author || "Neighbour", mine = me && p.uid === me.uid;
   const c = el("article", "card nn-card post"), b = el("div", "card-body d-grid gap-2"); c.append(b); c.style.setProperty("--c", cinfo[2]);
@@ -246,6 +301,8 @@ function card(p, i = 0) {
     });
     acts.append(m);
   }
+  const cb = el("button", "btn btn-outline-secondary", "Comments \u00b7 " + (p.c || 0)); cb.type = "button"; cb.setAttribute("aria-expanded", String(openC.has(p.id)));
+  cb.onclick = () => toggleComments(p); acts.append(cb);
   const sh = el("button", "btn btn-outline-secondary", "Share"); sh.type = "button";
   sh.onclick = () => {
     const url = location.href.split("#")[0], txt = p.title + " (" + (p.place || names(p.loc || [], 2)) + ")";
@@ -259,6 +316,7 @@ function card(p, i = 0) {
     acts.append(r);
   }
   b.append(acts);
+  if (openC.has(p.id)) b.append(commentPanel(p));
   return c;
 }
 
