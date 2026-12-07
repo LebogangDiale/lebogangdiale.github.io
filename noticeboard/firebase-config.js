@@ -1,10 +1,8 @@
-// Paste your Firebase web app settings here.
-// Firebase console > Project settings > Your apps > Web app > "SDK setup and configuration" > Config.
+// Firebase settings for NeighbourNet.
 // These values are not secrets. Your Firestore rules are what protect the data.
 export const firebaseConfig = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyCfVIz11LWNDRUhDj3zeTKY0o8uPZ4MlYU",
+  authDomain: "neighbournet-b6c87.firebaseapp.com",
+  projectId: "neighbournet-b6c87",
+  appId: "1:990042576184:web:8a24e4dafb352cbd875dcd"
 };
-
