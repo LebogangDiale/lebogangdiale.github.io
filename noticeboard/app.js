@@ -10,7 +10,7 @@ let auth, db;
 if (configured) { const app = initializeApp(firebaseConfig); auth = getAuth(app); db = getFirestore(app); }
 
 const $ = s => document.querySelector(s);
-const NEED = ["locBtn", "locName", "locHint", "barArea", "recent", "q", "themeBtn", "livePill", "locDlg", "locPick", "locPath", "locAdd", "locClear", "locDone", "fLoc", "fCat", "fTitle", "fDetails", "fContact", "cancel", "navUser", "stats", "list", "board", "feedTitle", "top", "adminBtn", "adBtn", "authDlg", "authForm", "authTitle", "authGo", "authCancel", "tabIn", "tabNew", "nameRow", "aName", "aEmail", "aPass", "aErr", "googleBtn", "forgotBtn", "form", "dlg", "toast", "verifyBar", "verifyEmail", "verifyDone", "verifyResend", "suspBar", "setupBar", "adminDlg", "uq", "uList", "adminClose"];
+const NEED = ["locBtn", "locName", "locHint", "barArea", "recent", "q", "themeBtn", "livePill", "locDlg", "locPick", "locPath", "locAdd", "locClear", "locDone", "fLoc", "fCat", "fTitle", "fDetails", "fContact", "cancel", "navUser", "stats", "list", "board", "feedTitle", "top", "adminBtn", "adBtn", "authDlg", "authForm", "authTitle", "authGo", "authCancel", "tabIn", "tabNew", "nameRow", "aName", "aEmail", "aPass", "aErr", "googleBtn", "forgotBtn", "form", "dlg", "toast", "verifyBar", "verifyEmail", "verifyDone", "verifyResend", "suspBar", "setupBar", "adminDlg", "uq", "uList", "adminClose", "locSuggest", "sugDlg", "sugParent", "sugName", "sugSiblings", "sugErr", "sugSend", "sugCancel", "sugMine", "reqList", "reqCount"];
 const missing = NEED.filter(id => !document.getElementById(id));
 if (missing.length) {
   const m = document.createElement("div"); m.className = "alert alert-danger m-3";
@@ -60,7 +60,7 @@ function friendly(e) {
 }
 
 // ---------- state ----------
-let posts = [], loaded = false, feedErr = "", unsub = null, extra = [], usersList = [];
+let posts = [], loaded = false, feedErr = "", unsub = null, extra = [], usersList = [], reqs = [], myReqs = [];
 let loc = read(KEY + ":loc", []), tmp = [], formPath = [], cat = "issue", q = "", skipAnim = false, recent = read(KEY + ":recent", []);
 let me = null, profile = null, isAdmin = false, votes = new Set(), authMode = "in", pending = null, pendingName = "";
 let MAP = {}, TREE = [];
@@ -134,7 +134,7 @@ async function checkAdmin(u) {
 if (configured) onAuthStateChanged(auth, async u => {
   me = u; profile = null; isAdmin = false; votes = new Set();
   if (u) {
-    try { await ensureProfile(u); isAdmin = await checkAdmin(u); await loadVotes(); }
+    try { await ensureProfile(u); isAdmin = await checkAdmin(u); await loadVotes(); if (isAdmin) loadReqs(); }
     catch (e) { toast("Could not load your account. Refresh and try again."); }
     if ($("#authDlg").open) $("#authDlg").close();
   }
@@ -212,8 +212,72 @@ function drawUsers() {
     b.append(info, badge, btn); r.append(b); box.append(r);
   });
 }
+const norm = t => String(t).toLowerCase().replace(/extension/g, "ext").replace(/[^a-z0-9]/g, "");
+async function loadReqs() {
+  if (!isAdmin) return;
+  try { const s = await getDocs(query(collection(db, "areaRequests"), orderBy("t", "asc"), limit(100))); reqs = s.docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) {}
+  drawReqs(); render();
+}
+function drawReqs() {
+  const box = $("#reqList"); box.textContent = ""; $("#reqCount").textContent = reqs.length ? String(reqs.length) : "";
+  if (!reqs.length) { box.append(el("p", "small text-secondary mb-0", "No suggestions waiting.")); return; }
+  reqs.forEach(r => {
+    const c = el("div", "card nn-card"), b = el("div", "card-body py-2 d-grid gap-2");
+    b.append(el("div", "fw-bold", r.name), el("div", "small text-secondary", "Under: " + r.parentName), el("div", "small text-secondary", "Suggested by " + (r.author || "someone")));
+    const row = el("div", "d-flex gap-2");
+    const ok = el("button", "btn btn-sm btn-success", "Approve"); ok.type = "button";
+    ok.onclick = async () => {
+      const nm = prompt("Name for this area (you can fix the spelling):", r.name); if (!nm || !nm.trim()) return;
+      const id = r.parent + "-x" + Date.now().toString(36);
+      try {
+        const bt = writeBatch(db);
+        bt.set(doc(db, "areas", id), { parent: r.parent, name: nm.trim() }); bt.delete(doc(db, "areaRequests", r.id));
+        await bt.commit(); extra.push({ id, parent: r.parent, name: nm.trim() }); applyExtras(); reqs = reqs.filter(x => x.id !== r.id); drawReqs(); render(); toast("Area added");
+      } catch (e) { toast(friendly(e)); }
+    };
+    const no = el("button", "btn btn-sm btn-outline-danger", "Reject"); no.type = "button";
+    no.onclick = async () => { if (!confirm("Reject this suggestion?")) return; try { await deleteDoc(doc(db, "areaRequests", r.id)); reqs = reqs.filter(x => x.id !== r.id); drawReqs(); render(); } catch (e) { toast(friendly(e)); } };
+    row.append(ok, no); b.append(row); c.append(b); box.append(c);
+  });
+}
+async function loadMine() {
+  myReqs = [];
+  try { const s = await getDocs(query(collection(db, "areaRequests"), where("uid", "==", me.uid))); myReqs = s.docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) {}
+  const box = $("#sugMine"); box.textContent = "";
+  myReqs.forEach(r => {
+    const row = el("div", "d-flex align-items-center gap-2 small");
+    const info = el("span", "flex-grow-1", r.name + " (waiting for the admin)");
+    const x = el("button", "btn btn-link btn-sm text-danger p-0", "Cancel"); x.type = "button";
+    x.onclick = async () => { try { await deleteDoc(doc(db, "areaRequests", r.id)); await loadMine(); } catch (e) { toast(friendly(e)); } };
+    row.append(info, x); box.append(row);
+  });
+}
+function openSuggest() {
+  if (tmp.length < 2) { toast("First choose a province and a municipality (or a town) where your area belongs."); return; }
+  requireUser(async () => {
+    const par = MAP[tmp[tmp.length - 1]];
+    $("#sugParent").textContent = tmp.map(id => MAP[id] && MAP[id].name).filter(Boolean).join(" \u203a "); $("#sugName").value = ""; $("#sugErr").textContent = "";
+    const sib = (par.c || []).map(n => n.name);
+    $("#sugSiblings").textContent = sib.length ? "Already listed here: " + sib.slice(0, 30).join(", ") + (sib.length > 30 ? "..." : "") : "Nothing is listed here yet.";
+    $("#sugDlg").showModal(); await loadMine();
+  });
+}
+$("#locSuggest").onclick = openSuggest; $("#sugCancel").onclick = () => $("#sugDlg").close();
+$("#sugSend").onclick = async () => {
+  const err = $("#sugErr"); err.textContent = "";
+  const par = tmp[tmp.length - 1], name = $("#sugName").value.trim().replace(/\s+/g, " ");
+  if (name.length < 2) { err.textContent = "Type the name of your area."; return; }
+  if ((MAP[par].c || []).some(n => norm(n.name) === norm(name))) { err.textContent = "That area is already in the list above. Go back and choose it."; return; }
+  if (myReqs.some(r => r.parent === par && norm(r.name) === norm(name))) { err.textContent = "You already suggested that one."; return; }
+  const slot = ["a", "b", "c"].find(s => !myReqs.some(r => r.id === me.uid + "_" + s));
+  if (!slot) { err.textContent = "You already have 3 suggestions waiting. Please wait for the admin."; return; }
+  try {
+    await setDoc(doc(db, "areaRequests", me.uid + "_" + slot), { uid: me.uid, author: profile.name, parent: par, parentName: tmp.map(id => MAP[id] && MAP[id].name).filter(Boolean).join(" \u203a ").slice(0, 150), name, slot, t: serverTimestamp() });
+    $("#sugName").value = ""; await loadMine(); toast("Sent. The admin will check it.");
+  } catch (e) { err.textContent = friendly(e); }
+};
 async function openAdmin() {
-  $("#adminDlg").showModal(); $("#uList").textContent = "Loading...";
+  $("#adminDlg").showModal(); loadReqs(); $("#uList").textContent = "Loading...";
   try { const s = await getDocs(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(200))); usersList = s.docs.map(d => ({ id: d.id, ...d.data() })); drawUsers(); }
   catch (e) { $("#uList").textContent = "Could not load accounts."; }
 }
@@ -325,7 +389,7 @@ function render() {
   if (me) {
     const o = el("button", "btn btn-outline-secondary btn-sm", "Sign out"); o.type = "button"; o.onclick = async () => { await signOut(auth); toast("Signed out"); };
     nu.append(el("span", "small d-none d-sm-inline", "Hi, " + ((profile && profile.name) || me.displayName || "neighbour").split(" ")[0]));
-    if (isAdmin) { const a = el("button", "btn btn-warning btn-sm", "Admin"); a.type = "button"; a.onclick = openAdmin; nu.append(a); }
+    if (isAdmin) { const a = el("button", "btn btn-warning btn-sm", "Admin" + (reqs.length ? " \u00b7 " + reqs.length : "")); a.type = "button"; a.onclick = openAdmin; nu.append(a); }
     nu.append(o);
   } else { const i = el("button", "btn btn-outline-secondary btn-sm", "Sign in"); i.type = "button"; i.onclick = () => requireUser(() => {}); nu.append(i); }
   $("#adminBtn").hidden = !isAdmin;
