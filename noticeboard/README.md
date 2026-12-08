@@ -13,6 +13,8 @@ Community noticeboard for South African neighbourhoods. Static website (GitHub P
 - Anyone can read. To post or say "Me too" you must sign in with Google, or with email and password and open the verification link.
 - Posts go live straight away, with no approval step.
 - Signed-in people can suggest a missing area under a municipality or town (up to 3 waiting at a time). The admin approves, renames or rejects each one in the Admin panel. Approved areas are saved in Firestore (`areas`), not in the `locations` files.
+- Signed-in people can report any post or comment. Only the admin sees reports, in the Admin panel, where they can delete the content, suspend the author or dismiss the report.
+- `rules.html` (community rules) and `privacy.html` (POPIA privacy notice) are linked from the footer and the sign-in box. Keep their contact details up to date, and add your full name and Information Officer registration details to the privacy notice once you have registered.
 - Signed-in people can comment on any post. Comments are public, up to 300 characters. Owners can delete their own comments and the admin can delete any.
 - The super admin is lm.diale.ld@gmail.com (set in `firestore.rules` and `app.js`). The admin can suspend accounts, delete any post and add areas. Suspended accounts cannot post or vote.
 - To add another admin later, create a document `admins/{their user id}` in Firestore by hand.
