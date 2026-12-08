@@ -10,7 +10,7 @@ let auth, db;
 if (configured) { const app = initializeApp(firebaseConfig); auth = getAuth(app); db = getFirestore(app); }
 
 const $ = s => document.querySelector(s);
-const NEED = ["locBtn", "locName", "locHint", "barArea", "recent", "q", "themeBtn", "livePill", "locDlg", "locPick", "locPath", "locAdd", "locClear", "locDone", "fLoc", "fCat", "fTitle", "fDetails", "fContact", "cancel", "navUser", "stats", "list", "board", "feedTitle", "top", "adminBtn", "adBtn", "authDlg", "authForm", "authTitle", "authGo", "authCancel", "tabIn", "tabNew", "nameRow", "aName", "aEmail", "aPass", "aErr", "googleBtn", "forgotBtn", "form", "dlg", "toast", "verifyBar", "verifyEmail", "verifyDone", "verifyResend", "suspBar", "setupBar", "adminDlg", "uq", "uList", "adminClose", "locSuggest", "sugDlg", "sugParent", "sugName", "sugSiblings", "sugErr", "sugSend", "sugCancel", "sugMine", "reqList", "reqCount"];
+const NEED = ["locBtn", "locName", "locHint", "barArea", "recent", "q", "themeBtn", "livePill", "locDlg", "locPick", "locPath", "locAdd", "locClear", "locDone", "fLoc", "fCat", "fTitle", "fDetails", "fContact", "cancel", "navUser", "stats", "list", "board", "feedTitle", "top", "adminBtn", "adBtn", "authDlg", "authForm", "authTitle", "authGo", "authCancel", "tabIn", "tabNew", "nameRow", "aName", "aEmail", "aPass", "aErr", "googleBtn", "forgotBtn", "form", "dlg", "toast", "verifyBar", "verifyEmail", "verifyDone", "verifyResend", "suspBar", "setupBar", "adminDlg", "uq", "uList", "adminClose", "repDlg", "repWhat", "repReason", "repNote", "repErr", "repSend", "repCancel", "repList", "repCount", "locSuggest", "sugDlg", "sugParent", "sugName", "sugSiblings", "sugErr", "sugSend", "sugCancel", "sugMine", "reqList", "reqCount"];
 const missing = NEED.filter(id => !document.getElementById(id));
 if (missing.length) {
   const m = document.createElement("div"); m.className = "alert alert-danger m-3";
@@ -60,7 +60,7 @@ function friendly(e) {
 }
 
 // ---------- state ----------
-let posts = [], loaded = false, feedErr = "", unsub = null, extra = [], usersList = [], reqs = [], myReqs = [];
+let posts = [], loaded = false, feedErr = "", unsub = null, extra = [], usersList = [], reqs = [], myReqs = [], reps = [], repTarget = null;
 let loc = read(KEY + ":loc", []), tmp = [], formPath = [], cat = "issue", q = "", skipAnim = false, recent = read(KEY + ":recent", []);
 let me = null, profile = null, isAdmin = false, votes = new Set(), authMode = "in", pending = null, pendingName = "";
 let MAP = {}, TREE = [];
@@ -134,7 +134,7 @@ async function checkAdmin(u) {
 if (configured) onAuthStateChanged(auth, async u => {
   me = u; profile = null; isAdmin = false; votes = new Set();
   if (u) {
-    try { await ensureProfile(u); isAdmin = await checkAdmin(u); await loadVotes(); if (isAdmin) loadReqs(); }
+    try { await ensureProfile(u); isAdmin = await checkAdmin(u); await loadVotes(); if (isAdmin) { loadReqs(); loadReports(); } }
     catch (e) { toast("Could not load your account. Refresh and try again."); }
     if ($("#authDlg").open) $("#authDlg").close();
   }
@@ -212,6 +212,50 @@ function drawUsers() {
     b.append(info, badge, btn); r.append(b); box.append(r);
   });
 }
+const REASONS = { spam: "Spam", scam: "Scam or fake", abuse: "Abusive", wrong: "Misleading", illegal: "Illegal", other: "Other" };
+function openReport(t) {
+  requireUser(() => { repTarget = t; $("#repWhat").textContent = (t.kind === "post" ? "Post: " : "Comment: ") + t.snippet; $("#repReason").value = "spam"; $("#repNote").value = ""; $("#repErr").textContent = ""; $("#repDlg").showModal(); });
+}
+$("#repCancel").onclick = () => $("#repDlg").close();
+$("#repSend").onclick = async () => {
+  if (!repTarget || !me) return; const t = repTarget; $("#repSend").disabled = true;
+  try {
+    await setDoc(doc(db, "reports", me.uid + "_" + t.target), { uid: me.uid, kind: t.kind, postId: t.postId, target: t.target, reason: $("#repReason").value, note: $("#repNote").value.trim(), snippet: String(t.snippet).slice(0, 160), authorName: String(t.authorName || "").slice(0, 60), authorUid: String(t.authorUid || "").slice(0, 60), t: serverTimestamp() });
+    $("#repDlg").close(); toast("Thank you. The admin will look at it.");
+  } catch (e) { $("#repErr").textContent = e.code === "permission-denied" ? "You may have reported this already. Thank you." : friendly(e); }
+  $("#repSend").disabled = false;
+};
+async function loadReports() {
+  if (!isAdmin) return;
+  try { const s = await getDocs(query(collection(db, "reports"), orderBy("t", "asc"), limit(100))); reps = s.docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) {}
+  drawReps(); render();
+}
+function drawReps() {
+  const box = $("#repList"); box.textContent = ""; $("#repCount").textContent = reps.length ? String(reps.length) : "";
+  if (!reps.length) { box.append(el("p", "small text-secondary mb-0", "No reports waiting.")); return; }
+  reps.forEach(r => {
+    const c = el("div", "card nn-card"), b = el("div", "card-body py-2 d-grid gap-2");
+    const head = el("div", "d-flex flex-wrap gap-2 align-items-center"); head.append(el("span", "badge text-bg-danger", REASONS[r.reason] || r.reason), el("span", "small text-secondary", r.kind === "post" ? "Post" : "Comment"));
+    b.append(head, el("div", "fw-bold", r.snippet), el("div", "small text-secondary", "By " + (r.authorName || "unknown")));
+    if (r.note) b.append(el("div", "small", "Note: " + r.note));
+    const row = el("div", "d-flex flex-wrap gap-2");
+    const gone = async () => { for (const x of reps.filter(y => y.target === r.target)) { try { await deleteDoc(doc(db, "reports", x.id)); } catch (e) {} } reps = reps.filter(y => y.target !== r.target); drawReps(); render(); };
+    const del = el("button", "btn btn-sm btn-danger", "Delete content"); del.type = "button";
+    del.onclick = async () => {
+      if (!confirm("Delete this " + r.kind + "?")) return;
+      try {
+        if (r.kind === "post") await deleteDoc(doc(db, "posts", r.postId));
+        else { const bt = writeBatch(db); bt.delete(doc(db, "posts", r.postId, "comments", r.target)); bt.update(doc(db, "posts", r.postId), { c: increment(-1), lastC: r.target }); await bt.commit(); delete cache[r.postId]; }
+        await gone(); toast("Deleted");
+      } catch (e) { toast(friendly(e)); }
+    };
+    const sus = el("button", "btn btn-sm btn-outline-danger", "Suspend author"); sus.type = "button"; sus.disabled = !r.authorUid;
+    sus.onclick = async () => { if (!confirm("Suspend " + (r.authorName || "this account") + "?")) return; try { await updateDoc(doc(db, "users", r.authorUid), { suspended: true }); toast("Account suspended"); } catch (e) { toast(friendly(e)); } };
+    const dis = el("button", "btn btn-sm btn-outline-secondary", "Dismiss"); dis.type = "button";
+    dis.onclick = async () => { try { await deleteDoc(doc(db, "reports", r.id)); reps = reps.filter(y => y.id !== r.id); drawReps(); render(); } catch (e) { toast(friendly(e)); } };
+    row.append(del, sus, dis); b.append(row); c.append(b); box.append(c);
+  });
+}
 const norm = t => String(t).toLowerCase().replace(/extension/g, "ext").replace(/[^a-z0-9]/g, "");
 async function loadReqs() {
   if (!isAdmin) return;
@@ -277,7 +321,7 @@ $("#sugSend").onclick = async () => {
   } catch (e) { err.textContent = friendly(e); }
 };
 async function openAdmin() {
-  $("#adminDlg").showModal(); loadReqs(); $("#uList").textContent = "Loading...";
+  $("#adminDlg").showModal(); loadReqs(); loadReports(); $("#uList").textContent = "Loading...";
   try { const s = await getDocs(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(200))); usersList = s.docs.map(d => ({ id: d.id, ...d.data() })); drawUsers(); }
   catch (e) { $("#uList").textContent = "Could not load accounts."; }
 }
@@ -293,6 +337,7 @@ async function loadComments(id) {
 async function toggleComments(p) {
   if (openC.has(p.id)) { openC.delete(p.id); render(); return; }
   openC.add(p.id); render(); await loadComments(p.id); render();
+  const i = document.querySelector('[data-cin="' + p.id + '"]'); if (i) i.focus();
 }
 function commentPanel(p) {
   const box = el("div", "comments d-grid gap-2"), list = cache[p.id];
@@ -301,8 +346,10 @@ function commentPanel(p) {
   else list.forEach(c => {
     const row = el("div", "cmt"), head = el("div", "d-flex align-items-center gap-2 small");
     head.append(el("b", "", c.author || "Neighbour"), el("span", "text-secondary", ago(ms(c))));
+    const act = el("span", "ms-auto d-flex gap-3"); head.append(act);
+    if (!(me && c.uid === me.uid)) { const rb = el("button", "btn btn-link btn-sm text-secondary p-0", "Report"); rb.type = "button"; rb.onclick = () => openReport({ kind: "comment", postId: p.id, target: c.id, snippet: c.text, authorName: c.author, authorUid: c.uid }); act.append(rb); }
     if ((me && c.uid === me.uid) || isAdmin) {
-      const d = el("button", "btn btn-link btn-sm text-danger p-0 ms-auto", "Delete"); d.type = "button";
+      const d = el("button", "btn btn-link btn-sm text-danger p-0", "Delete"); d.type = "button";
       d.onclick = async () => {
         if (!confirm("Delete this comment?")) return;
         try {
@@ -312,7 +359,7 @@ function commentPanel(p) {
           await bt.commit(); await loadComments(p.id); render();
         } catch (e) { toast(friendly(e)); }
       };
-      head.append(d);
+      act.append(d);
     }
     row.append(head, el("p", "mb-0 pre", c.text)); box.append(row);
   });
@@ -320,7 +367,7 @@ function commentPanel(p) {
     const b = el("button", "btn btn-outline-success btn-sm align-self-start", "Sign in to comment"); b.type = "button"; b.onclick = () => requireUser(() => {}); box.append(b);
   } else {
     const g = el("div", "input-group"), inp = document.createElement("input");
-    inp.className = "form-control"; inp.maxLength = 300; inp.placeholder = "Write a comment..."; inp.setAttribute("aria-label", "Write a comment"); inp.value = drafts[p.id] || "";
+    inp.className = "form-control"; inp.maxLength = 300; inp.placeholder = "Write a comment..."; inp.setAttribute("aria-label", "Write a comment"); inp.dataset.cin = p.id; inp.value = drafts[p.id] || "";
     inp.oninput = () => { drafts[p.id] = inp.value; };
     const send = el("button", "btn btn-success", "Send"); send.type = "button";
     const go = () => requireUser(async () => {
@@ -365,7 +412,9 @@ function card(p, i = 0) {
     });
     acts.append(m);
   }
-  const cb = el("button", "btn btn-outline-secondary", "Comments \u00b7 " + (p.c || 0)); cb.type = "button"; cb.setAttribute("aria-expanded", String(openC.has(p.id)));
+  const cb = el("button", "btn btn-outline-success" + (openC.has(p.id) ? " active" : "")); cb.type = "button"; cb.setAttribute("aria-expanded", String(openC.has(p.id)));
+  const ci = el("span", "ibtn"); ci.innerHTML = ICONS.chat; ci.setAttribute("aria-hidden", "true");
+  cb.append(ci, document.createTextNode(p.c ? "Comments \u00b7 " + p.c : "Add a comment"));
   cb.onclick = () => toggleComments(p); acts.append(cb);
   const sh = el("button", "btn btn-outline-secondary", "Share"); sh.type = "button";
   sh.onclick = () => {
@@ -379,6 +428,7 @@ function card(p, i = 0) {
     r.onclick = async () => { if (confirm("Delete this post?")) { try { await deleteDoc(doc(db, "posts", p.id)); toast("Post deleted"); } catch (e) { toast(friendly(e)); } } };
     acts.append(r);
   }
+  if (!mine) { const rp2 = el("button", "btn btn-link btn-sm text-secondary", "Report"); rp2.type = "button"; rp2.onclick = () => openReport({ kind: "post", postId: p.id, target: p.id, snippet: p.title, authorName: p.author || "", authorUid: p.uid || "" }); acts.append(rp2); }
   b.append(acts);
   if (openC.has(p.id)) b.append(commentPanel(p));
   return c;
@@ -389,7 +439,7 @@ function render() {
   if (me) {
     const o = el("button", "btn btn-outline-secondary btn-sm", "Sign out"); o.type = "button"; o.onclick = async () => { await signOut(auth); toast("Signed out"); };
     nu.append(el("span", "small d-none d-sm-inline", "Hi, " + ((profile && profile.name) || me.displayName || "neighbour").split(" ")[0]));
-    if (isAdmin) { const a = el("button", "btn btn-warning btn-sm", "Admin" + (reqs.length ? " \u00b7 " + reqs.length : "")); a.type = "button"; a.onclick = openAdmin; nu.append(a); }
+    if (isAdmin) { const a = el("button", "btn btn-warning btn-sm", "Admin" + (reqs.length + reps.length ? " \u00b7 " + (reqs.length + reps.length) : "")); a.type = "button"; a.onclick = openAdmin; nu.append(a); }
     nu.append(o);
   } else { const i = el("button", "btn btn-outline-secondary btn-sm", "Sign in"); i.type = "button"; i.onclick = () => requireUser(() => {}); nu.append(i); }
   $("#adminBtn").hidden = !isAdmin;
