@@ -15,3 +15,14 @@ h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--
 .table{--bs-table-bg:transparent;font-size:13px}.table th{color:var(--mut);font-weight:500}
 .pick input{width:56px;text-align:center;font-weight:600}
 
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(600px 300px at 50% -80px,rgba(91,224,160,.10),transparent);pointer-events:none;z-index:-1}
+.bd{width:26px;height:26px;border-radius:50%;background:#1d2a24;border:1px solid #2c3b34;color:var(--ac);font:600 9px/24px system-ui;text-align:center;font-style:normal;flex:none}
+.nm{display:flex;align-items:center;gap:8px}.r .nm{justify-content:flex-end}
+.hero{flex-direction:column;align-items:stretch;gap:12px;padding:18px;background:linear-gradient(135deg,#17221d,#0f1a15);border-color:#2c4a3b}
+.hv{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hv span{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;text-align:center;font-size:13px}
+.hv .bd{width:42px;height:42px;line-height:40px;font-size:12px}
+.cd{font-size:15px;color:var(--ac);min-width:96px;text-align:center}
+.mrow{transition:transform .15s,border-color .15s}.mrow:hover{transform:translateY(-1px);border-color:#2f5a45}
+@media (prefers-reduced-motion:no-preference){#view{animation:fade .25s}}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}}
