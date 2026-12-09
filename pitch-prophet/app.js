@@ -58,8 +58,9 @@ function tbl(c) {
 
 // ---- views ----
 const row = m => `<div class="mrow" data-id="${m.id}"><div class="tm">${nm(m.home)}${dots(m.home)}</div><div class="sc">${m.status == "FT" ? `<b>${m.hg} – ${m.ag}</b><small>${m.comp} · FT</small>` : `<small>${m.comp}</small><small>${fmt(m.date)}</small>`}${P[m.id] ? `<small class="ac">Your pick ${P[m.id].h}–${P[m.id].a}</small>` : ""}</div><div class="tm r">${nm(m.away)}${dots(m.away)}</div></div>`;
-const vm = () => hero() + `<h3 class="sec">Upcoming</h3>${M.filter(m => m.status != "FT").map(row).join("") || "<p class='text-secondary'>No upcoming matches.</p>"}<h3 class="sec">Recent results</h3>${FT().reverse().slice(0, 8).map(row).join("")}`;
-const vt = () => [...new Set(M.map(m => m.comp))].map(c => `<h3 class="sec">${esc(c)}</h3><table class="table table-sm align-middle"><thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead><tbody>${tbl(c).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.t)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</tbody></table>`).join("");
+const banner = () => user ? "" : `<div class="welcome"><img src="logo.jpg" alt="Pitch Prophet" width="88" height="88"><div><b>Predict. Analyse. Win.</b><p>Pick the scores, beat your friends and climb the leaderboard. Free to play.</p><button class="btn btn-accent btn-sm" id="join">Sign up free</button></div></div>`;
+const vm = () => banner() + hero() + `<h3 class="sec">Upcoming</h3>${M.filter(m => m.status != "FT").map(row).join("") || "<p class='text-secondary'>No upcoming matches.</p>"}<h3 class="sec">Recent results</h3>${FT().reverse().slice(0, 8).map(row).join("")}`;
+const vt = () => [...new Set(M.map(m => m.comp))].map(c => `<h3 class="sec">${esc(c)}</h3><table class="table table-sm align-middle"><thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead><tbody>${tbl(c).map((r, i) => `<tr><td>${i + 1}</td><td>${nm(r.t)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</tbody></table>`).join("");
 async function vr() {
   let L = [["SiyaThePundit", 212], ["KasiKing_09", 198], ["Thandi_FC", 187], ["BigMatchBheki", 171]];
   if (live) { const s = await fb.getDocs(fb.query(fb.collection(db, "users"), fb.orderBy("points", "desc"), fb.limit(20))); L = s.docs.map(d => [d.data().username, d.data().points]); }
@@ -104,7 +105,8 @@ document.addEventListener("click", async e => {
   else if (e.target.closest("#authBtn")) {
     if (user) { if (live) await fb.signOut(auth); else { user = null; P = {}; ui(); render(); } }
     else { setMode("login"); modal("#am").show(); }
-  } else if (e.target.closest("#fp")) {
+  } else if (e.target.closest("#join")) { setMode("signup"); modal("#am").show(); }
+  else if (e.target.closest("#fp")) {
     const em = $("#em").value.trim(); if (!em) { $("#ae").textContent = "Type your email above first."; return; }
     try { if (live) await fb.sendPasswordResetEmail(auth, em); $("#ae").className = "text-success small"; $("#ae").textContent = "If that email has an account, a reset link is on its way. Check spam too."; }
     catch (x) { $("#ae").textContent = MSG[x.code] || "Could not send the email. Try again."; }
