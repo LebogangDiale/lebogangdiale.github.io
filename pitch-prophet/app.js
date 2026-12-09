@@ -71,7 +71,7 @@ async function render() {
   $("#view").innerHTML = await ({ m: vm, t: vt, r: vr, p: vp }[tab])();
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.t == tab));
 }
-const ui = () => { $("#authBtn").textContent = user ? "Log out · " + user.name : "Log in"; };
+const ui = () => { $("#authBtn").textContent = user ? "👤 " + user.name : "Log in"; };
 const modal = id => bootstrap.Modal.getOrCreateInstance($(id));
 
 function lines(t) {
@@ -93,6 +93,26 @@ function setMode(x) {
   $("#sw").textContent = s ? "Have an account? Log in" : "No account? Sign up"; $("#pw").autocomplete = s ? "new-password" : "current-password"; $("#ae").textContent = ""; $("#ae").className = "text-danger small"; $("#fp").hidden = s;
 }
 
+function openAcct() { $("#acn").textContent = user.name; $("#ace").textContent = live ? auth.currentUser.email : "demo mode"; $("#dpw").value = ""; $("#dme").textContent = ""; modal("#sm").show(); }
+async function logout() { if (live) await fb.signOut(auth); else { user = null; P = {}; ui(); render(); } modal("#sm").hide(); }
+function dl() {
+  const out = { username: user.name, email: live ? auth.currentUser.email : null, predictions: Object.values(P) };
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" })); a.download = "pitch-prophet-my-data.json"; a.click();
+}
+async function del() {
+  const pw = $("#dpw").value; if (live && !pw) { $("#dme").textContent = "Enter your password to confirm."; return; }
+  try {
+    if (live) {
+      const u = auth.currentUser;
+      await fb.reauthenticateWithCredential(u, fb.EmailAuthProvider.credential(u.email, pw));
+      const s = await fb.getDocs(fb.query(fb.collection(db, "predictions"), fb.where("uid", "==", u.uid)));
+      await Promise.all(s.docs.map(d => fb.deleteDoc(d.ref)));
+      await fb.deleteDoc(fb.doc(db, "users", u.uid));
+      await fb.deleteUser(u);
+    } else { try { localStorage.removeItem("pp_p"); } catch (e) { } user = null; P = {}; ui(); render(); }
+    modal("#sm").hide();
+  } catch (x) { $("#dme").textContent = MSG[x.code] || "Could not delete. Check your password and try again."; }
+}
 document.addEventListener("click", async e => {
   const t = e.target.closest("[data-t]"), r = e.target.closest("[data-id].mrow"), sv = e.target.closest("#sv");
   if (t) { tab = t.dataset.t; location.hash = Object.keys(HS).find(k => HS[k] == tab); render(); }
@@ -103,9 +123,12 @@ document.addEventListener("click", async e => {
     try { await save(m, h, a); render(); openM(m.id); } catch (x) { $("#pe").textContent = "Could not save. Predictions may have locked."; }
   } else if (r) openM(r.dataset.id);
   else if (e.target.closest("#authBtn")) {
-    if (user) { if (live) await fb.signOut(auth); else { user = null; P = {}; ui(); render(); } }
+    if (user) openAcct();
     else { setMode("login"); modal("#am").show(); }
-  } else if (e.target.closest("#join")) { setMode("signup"); modal("#am").show(); }
+  } else if (e.target.closest("#lo")) logout();
+  else if (e.target.closest("#dl")) dl();
+  else if (e.target.closest("#del")) del();
+  else if (e.target.closest("#join")) { setMode("signup"); modal("#am").show(); }
   else if (e.target.closest("#fp")) {
     const em = $("#em").value.trim(); if (!em) { $("#ae").textContent = "Type your email above first."; return; }
     try { if (live) await fb.sendPasswordResetEmail(auth, em); $("#ae").className = "text-success small"; $("#ae").textContent = "If that email has an account, a reset link is on its way. Check spam too."; }
