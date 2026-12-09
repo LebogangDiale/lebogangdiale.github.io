@@ -53,7 +53,9 @@ document.addEventListener("click", async e => {
 });
 f.onAuthStateChanged(auth, async u => {
   if (!u) { $("#msg").textContent = "Log in on the main page first, then open this page again."; return; }
-  const ok = (await s.getDoc(s.doc(db, "admins", u.uid))).exists();
+  let ok = false;
+  try { ok = (await s.getDoc(s.doc(db, "admins", u.uid))).exists(); }
+  catch (x) { $("#msg").innerHTML = "Could not check admin status: " + esc(x.message) + "<br>Your user ID is:<br><b class='user-select-all text-break'>" + esc(u.uid) + "</b>"; return; }
   if (!ok) { $("#msg").innerHTML = "You are not set up as admin yet. Your user ID is:<br><b class='user-select-all text-break'>" + esc(u.uid) + "</b>"; return; }
   $("#msg").textContent = "Admin ready."; $("#panel").hidden = false; list();
 });
