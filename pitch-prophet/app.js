@@ -1,7 +1,7 @@
 import { firebaseConfig as C } from "./firebase-config.js";
 const live = !C.apiKey.startsWith("YOUR"), $ = s => document.querySelector(s), H = 36e5, DAY = 864e5;
 const HS = { matches: "m", tables: "t", leaderboard: "r", picks: "p" };
-let fb, db, auth, user = null, M = [], P = {}, tab = HS[location.hash.slice(1)] || "m", mode = "login";
+let fb, db, auth, user = null, M = [], P = {}, tab = HS[location.hash.slice(1)] || "m", mode = "login", pend = false, busy = false;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = d => new Date(d).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const FT = () => M.filter(m => m.status == "FT");
@@ -88,23 +88,29 @@ function openM(id) {
   modal("#mm").show();
 }
 function setMode(x) {
-  mode = x; const s = x == "signup";
-  $("#un").hidden = $("#agew").hidden = !s; $("#at").textContent = $("#go").textContent = s ? "Create account" : "Log in";
-  $("#sw").textContent = s ? "Have an account? Log in" : "No account? Sign up"; $("#pw").autocomplete = s ? "new-password" : "current-password"; $("#ae").textContent = ""; $("#ae").className = "text-danger small"; $("#fp").hidden = s;
+  mode = x; const s = x == "signup", p = x == "profile";
+  $("#un").hidden = $("#agew").hidden = !(s || p);
+  $("#em").hidden = $("#pw").hidden = p; $("#em").required = $("#pw").required = !p;
+  $("#fp").hidden = s || p; $("#sw").hidden = p; $("#gg").hidden = $("#or").hidden = p;
+  $("#at").textContent = p ? "Choose a username" : s ? "Create account" : "Log in";
+  $("#go").textContent = p ? "Continue" : s ? "Create account" : "Log in";
+  $("#sw").textContent = s ? "Have an account? Log in" : "No account? Sign up";
+  $("#pw").autocomplete = s ? "new-password" : "current-password"; $("#ae").textContent = ""; $("#ae").className = "text-danger small";
 }
 
-function openAcct() { $("#acn").textContent = user.name; $("#ace").textContent = live ? auth.currentUser.email : "demo mode"; $("#dpw").value = ""; $("#dme").textContent = ""; modal("#sm").show(); }
+const isG = () => live && auth.currentUser.providerData.some(p => p.providerId == "google.com");
+function openAcct() { $("#acn").textContent = user.name; $("#ace").textContent = live ? auth.currentUser.email : "demo mode"; $("#dpw").value = ""; $("#dpw").hidden = isG(); $("#adm").hidden = !user.admin; $("#dme").textContent = ""; modal("#sm").show(); }
 async function logout() { if (live) await fb.signOut(auth); else { user = null; P = {}; ui(); render(); } modal("#sm").hide(); }
 function dl() {
   const out = { username: user.name, email: live ? auth.currentUser.email : null, predictions: Object.values(P) };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" })); a.download = "pitch-prophet-my-data.json"; a.click();
 }
 async function del() {
-  const pw = $("#dpw").value; if (live && !pw) { $("#dme").textContent = "Enter your password to confirm."; return; }
+  const pw = $("#dpw").value; if (live && !pw && !isG()) { $("#dme").textContent = "Enter your password to confirm."; return; }
   try {
     if (live) {
       const u = auth.currentUser;
-      await fb.reauthenticateWithCredential(u, fb.EmailAuthProvider.credential(u.email, pw));
+      await (isG() ? fb.reauthenticateWithPopup(u, new fb.GoogleAuthProvider()) : fb.reauthenticateWithCredential(u, fb.EmailAuthProvider.credential(u.email, pw)));
       const s = await fb.getDocs(fb.query(fb.collection(db, "predictions"), fb.where("uid", "==", u.uid)));
       await Promise.all(s.docs.map(d => fb.deleteDoc(d.ref)));
       await fb.deleteDoc(fb.doc(db, "users", u.uid));
@@ -128,19 +134,28 @@ document.addEventListener("click", async e => {
   } else if (e.target.closest("#lo")) logout();
   else if (e.target.closest("#dl")) dl();
   else if (e.target.closest("#del")) del();
-  else if (e.target.closest("#join")) { setMode("signup"); modal("#am").show(); }
+  else if (e.target.closest("#gg")) {
+    if (!live) { $("#ae").textContent = "Google sign-in works on the live site."; return; }
+    try { await fb.signInWithPopup(auth, new fb.GoogleAuthProvider()); } catch (x) { $("#ae").textContent = MSG[x.code] || "Google sign-in was cancelled or blocked. Try email instead."; }
+  } else if (e.target.closest("#join")) { setMode("signup"); modal("#am").show(); }
   else if (e.target.closest("#fp")) {
     const em = $("#em").value.trim(); if (!em) { $("#ae").textContent = "Type your email above first."; return; }
     try { if (live) await fb.sendPasswordResetEmail(auth, em); $("#ae").className = "text-success small"; $("#ae").textContent = "If that email has an account, a reset link is on its way. Check spam too."; }
     catch (x) { $("#ae").textContent = MSG[x.code] || "Could not send the email. Try again."; }
   } else if (e.target.closest("#sw")) setMode(mode == "login" ? "signup" : "login");
 });
+$("#am").addEventListener("hidden.bs.modal", () => { if (mode == "profile" && pend && live) fb.signOut(auth); });
 $("#af").addEventListener("submit", async e => {
   e.preventDefault(); const em = $("#em").value, pw = $("#pw").value, un = $("#un").value.trim(); $("#ae").textContent = ""; $("#ae").className = "text-danger small";
   try {
+    if (mode == "profile") {
+      if (!$("#age").checked || un.length < 3) throw Error("Choose a username (3+ characters) and confirm you are 18+.");
+      await fb.setDoc(fb.doc(db, "users", user.uid), { username: un, points: 0, created: Date.now() });
+      user = { uid: user.uid, name: un }; pend = false; await loadP(); ui(); render(); modal("#am").hide(); return;
+    }
     if (mode == "signup" && (!$("#age").checked || un.length < 3)) throw Error("Choose a username (3+ characters) and confirm you are 18+.");
     if (live) {
-      if (mode == "signup") { const c = await fb.createUserWithEmailAndPassword(auth, em, pw); await fb.setDoc(fb.doc(db, "users", c.user.uid), { username: un, points: 0, created: Date.now() }); }
+      if (mode == "signup") { busy = true; try { const c = await fb.createUserWithEmailAndPassword(auth, em, pw); await fb.setDoc(fb.doc(db, "users", c.user.uid), { username: un, points: 0, created: Date.now() }); user = { uid: c.user.uid, name: un }; ui(); render(); } finally { busy = false; } }
       else await fb.signInWithEmailAndPassword(auth, em, pw);
     } else { user = { uid: "demo", name: un || "demo" }; await loadP(); ui(); render(); }
     modal("#am").hide();
@@ -153,8 +168,14 @@ $("#af").addEventListener("submit", async e => {
   }
   await load();
   if (live) fb.onAuthStateChanged(auth, async u => {
-    user = null;
-    if (u) { const s = await fb.getDoc(fb.doc(db, "users", u.uid)); user = { uid: u.uid, name: s.exists() ? s.data().username : u.email }; }
+    if (busy) return;
+    user = null; pend = false;
+    if (u) {
+      const s = await fb.getDoc(fb.doc(db, "users", u.uid));
+      user = { uid: u.uid, name: s.exists() ? s.data().username : "" };
+      if (!s.exists()) { pend = true; setMode("profile"); modal("#am").show(); }
+      else { user.admin = (await fb.getDoc(fb.doc(db, "admins", u.uid))).exists(); modal("#am").hide(); }
+    }
     await loadP(); ui(); render();
   });
   else { await loadP(); ui(); render(); }
