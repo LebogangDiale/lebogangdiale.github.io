@@ -46,7 +46,7 @@ function hero() {
   return `<div class="hero mrow" data-id="${NX.id}"><small class="text-uppercase text-secondary" style="letter-spacing:.08em">Next kickoff · ${esc(NX.comp)}</small><div class="hv"><span>${bd(NX.home)}<b>${esc(NX.home)}</b></span><b class="cd" id="cd">--</b><span>${bd(NX.away)}<b>${esc(NX.away)}</b></span></div><span class="btn btn-accent w-100">Make your prediction</span></div>`;
 }
 setInterval(() => { const e = $("#cd"); if (!e || !NX) return; const s = Math.max(0, Math.floor((NX.date - Date.now()) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60); e.textContent = (d ? d + "d " : "") + h + "h " + mi + "m " + (s % 60) + "s"; }, 1000);
-const MSG = { "auth/invalid-credential": "Wrong email or password.", "auth/email-already-in-use": "That email already has an account.", "auth/weak-password": "Use at least 6 characters.", "auth/invalid-email": "That email address looks wrong.", "auth/too-many-requests": "Too many tries. Wait a few minutes." };
+const MSG = { "auth/invalid-credential": "Wrong email or password.", "auth/email-already-in-use": "That email already has an account.", "auth/weak-password": "Use at least 6 characters.", "auth/invalid-email": "That email address looks wrong.", "auth/too-many-requests": "Too many tries. Wait a few minutes.", "auth/operation-not-allowed": "Google sign-in is not switched on in Firebase yet.", "auth/unauthorized-domain": "This website is not in Firebase authorized domains yet.", "auth/popup-blocked": "Your browser blocked the Google popup. Allow popups and try again.", "auth/popup-closed-by-user": "Google sign-in was closed before it finished." };
 function tbl(c) {
   const T = {};
   FT().filter(m => m.comp == c).forEach(m => [[m.home, m.hg, m.ag], [m.away, m.ag, m.hg]].forEach(([t, g, a]) => {
@@ -136,7 +136,7 @@ document.addEventListener("click", async e => {
   else if (e.target.closest("#del")) del();
   else if (e.target.closest("#gg")) {
     if (!live) { $("#ae").textContent = "Google sign-in works on the live site."; return; }
-    try { await fb.signInWithPopup(auth, new fb.GoogleAuthProvider()); } catch (x) { $("#ae").textContent = MSG[x.code] || "Google sign-in was cancelled or blocked. Try email instead."; }
+    try { await fb.signInWithPopup(auth, new fb.GoogleAuthProvider()); } catch (x) { $("#ae").textContent = MSG[x.code] || ("Google sign-in failed (" + (x.code || x.message) + "). Try email instead."); }
   } else if (e.target.closest("#join")) { setMode("signup"); modal("#am").show(); }
   else if (e.target.closest("#fp")) {
     const em = $("#em").value.trim(); if (!em) { $("#ae").textContent = "Type your email above first."; return; }
