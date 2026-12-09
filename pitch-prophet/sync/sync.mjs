@@ -1,14 +1,16 @@
+// Runs in GitHub Actions every few hours: pulls fixtures/results from football-data.org (free tier),
+// writes them to Firestore, then awards points for any finished match not yet scored (3 exact score, 1 correct result).
 import admin from "firebase-admin";
 admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = admin.firestore(), TOKEN = process.env.FOOTBALL_DATA_TOKEN, DAY = 864e5, now = Date.now();
-const COMPS = { PL: "EPL", CL: "UCL" };
+const COMPS = { PL: "EPL", CL: "UCL" }; // add more free-tier codes here, e.g. PD (La Liga), SA (Serie A)
 const iso = d => new Date(d).toISOString().slice(0, 10);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function syncMatches() {
   for (const [code, name] of Object.entries(COMPS)) {
     try {
-      const r = await fetch(`https://api.football-data.org/v4/competitions/${code}/matches?dateFrom=${iso(now - 60 * DAY)}&dateTo=${iso(now + 21 * DAY)}`, { headers: { "X-Auth-Token": TOKEN } });
+      const r = await fetch(`https://api.football-data.org/v4/competitions/${code}/matches?dateFrom=${iso(now - 120 * DAY)}&dateTo=${iso(now + 21 * DAY)}`, { headers: { "X-Auth-Token": TOKEN } });
       if (!r.ok) throw new Error("HTTP " + r.status);
       const { matches } = await r.json(), b = db.batch();
       for (const m of matches) {
@@ -19,7 +21,7 @@ async function syncMatches() {
       }
       await b.commit(); console.log(code, matches.length, "matches synced");
     } catch (e) { console.error(code, e.message); }
-    await sleep(7000);
+    await sleep(7000); // free tier: 10 requests per minute
   }
 }
 
@@ -42,4 +44,4 @@ async function awardPoints() {
   }
 }
 await syncMatches();
-await awardPoints();
+await awardPoints().catch(e => console.error("scoring", e.message));
