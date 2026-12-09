@@ -36,6 +36,17 @@ const gf = (m, t) => m.home == t ? [m.hg, m.ag] : [m.ag, m.hg];
 const rs = (m, t) => { const [g, a] = gf(m, t); return g > a ? "W" : g < a ? "L" : "D"; };
 const dots = t => `<span class="dots">${mine(t).slice(0, 5).reverse().map(m => `<i class="dt ${rs(m, t)}">${rs(m, t)}</i>`).join("")}</span>`;
 const h2h = (a, b) => FT().filter(m => [m.home, m.away].includes(a) && [m.home, m.away].includes(b)).sort((x, y) => y.date - x.date);
+const ini = t => { const w = t.split(" "); return (w.length > 1 ? w.map(x => x[0]).join("") : t.slice(0, 3)).slice(0, 3).toUpperCase(); };
+const bd = t => `<i class="bd">${esc(ini(t))}</i>`;
+const hot = t => { const l = mine(t).slice(0, 3); return l.length == 3 && l.every(m => rs(m, t) == "W") ? " 🔥" : ""; };
+const nm = t => `<span class="nm">${bd(t)}${esc(t)}${hot(t)}</span>`;
+let NX = null;
+function hero() {
+  NX = M.find(m => m.status != "FT" && m.date > Date.now()); if (!NX) return "";
+  return `<div class="hero mrow" data-id="${NX.id}"><small class="text-uppercase text-secondary" style="letter-spacing:.08em">Next kickoff · ${esc(NX.comp)}</small><div class="hv"><span>${bd(NX.home)}<b>${esc(NX.home)}</b></span><b class="cd" id="cd">--</b><span>${bd(NX.away)}<b>${esc(NX.away)}</b></span></div><span class="btn btn-accent w-100">Make your prediction</span></div>`;
+}
+setInterval(() => { const e = $("#cd"); if (!e || !NX) return; const s = Math.max(0, Math.floor((NX.date - Date.now()) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60); e.textContent = (d ? d + "d " : "") + h + "h " + mi + "m " + (s % 60) + "s"; }, 1000);
+const MSG = { "auth/invalid-credential": "Wrong email or password.", "auth/email-already-in-use": "That email already has an account.", "auth/weak-password": "Use at least 6 characters.", "auth/invalid-email": "That email address looks wrong.", "auth/too-many-requests": "Too many tries. Wait a few minutes." };
 function tbl(c) {
   const T = {};
   FT().filter(m => m.comp == c).forEach(m => [[m.home, m.hg, m.ag], [m.away, m.ag, m.hg]].forEach(([t, g, a]) => {
@@ -46,8 +57,8 @@ function tbl(c) {
 }
 
 // ---- views ----
-const row = m => `<div class="mrow" data-id="${m.id}"><div class="tm">${esc(m.home)}${dots(m.home)}</div><div class="sc">${m.status == "FT" ? `<b>${m.hg} – ${m.ag}</b><small>${m.comp} · FT</small>` : `<small>${m.comp}</small><small>${fmt(m.date)}</small>`}${P[m.id] ? `<small class="ac">Your pick ${P[m.id].h}–${P[m.id].a}</small>` : ""}</div><div class="tm r">${esc(m.away)}${dots(m.away)}</div></div>`;
-const vm = () => `<h3 class="sec">Upcoming</h3>${M.filter(m => m.status != "FT").map(row).join("") || "<p class='text-secondary'>No upcoming matches.</p>"}<h3 class="sec">Recent results</h3>${FT().reverse().slice(0, 8).map(row).join("")}`;
+const row = m => `<div class="mrow" data-id="${m.id}"><div class="tm">${nm(m.home)}${dots(m.home)}</div><div class="sc">${m.status == "FT" ? `<b>${m.hg} – ${m.ag}</b><small>${m.comp} · FT</small>` : `<small>${m.comp}</small><small>${fmt(m.date)}</small>`}${P[m.id] ? `<small class="ac">Your pick ${P[m.id].h}–${P[m.id].a}</small>` : ""}</div><div class="tm r">${nm(m.away)}${dots(m.away)}</div></div>`;
+const vm = () => hero() + `<h3 class="sec">Upcoming</h3>${M.filter(m => m.status != "FT").map(row).join("") || "<p class='text-secondary'>No upcoming matches.</p>"}<h3 class="sec">Recent results</h3>${FT().reverse().slice(0, 8).map(row).join("")}`;
 const vt = () => [...new Set(M.map(m => m.comp))].map(c => `<h3 class="sec">${esc(c)}</h3><table class="table table-sm align-middle"><thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead><tbody>${tbl(c).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.t)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</tbody></table>`).join("");
 async function vr() {
   let L = [["SiyaThePundit", 212], ["KasiKing_09", 198], ["Thandi_FC", 187], ["BigMatchBheki", 171]];
@@ -70,7 +81,7 @@ function openM(id) {
   const m = M.find(x => x.id == id), h = h2h(m.home, m.away), w = t => h.filter(x => rs(x, t) == "W").length, open = m.status != "FT" && m.date > Date.now(), p = P[id];
   $("#mt").textContent = `${m.home} v ${m.away}`;
   $("#mb").innerHTML = (m.status == "FT" ? `<div class="fs-3 text-center fw-semibold">${m.hg} – ${m.ag}</div>` : `<div class="text-center text-secondary small mb-2">${m.comp} · ${fmt(m.date)}</div>`) +
-    (open ? `<div class="pick d-flex justify-content-center align-items-center gap-2 my-3"><input id="ph" type="number" min="0" max="20" class="form-control" value="${p ? p.h : ""}" aria-label="${esc(m.home)} goals"><span>–</span><input id="pa" type="number" min="0" max="20" class="form-control" value="${p ? p.a : ""}" aria-label="${esc(m.away)} goals"></div><button class="btn btn-accent w-100" id="sv" data-id="${id}">${p ? "Update prediction" : "Save prediction"}</button><div class="small text-danger mt-1" id="pe"></div>` : `<p class="small text-secondary text-center">Predictions are closed for this match.</p>`) +
+    (open ? `<div class="pick d-flex justify-content-center align-items-center gap-2 my-3"><input id="ph" type="number" min="0" max="20" class="form-control" value="${p ? p.h : ""}" aria-label="${esc(m.home)} goals"><span>–</span><input id="pa" type="number" min="0" max="20" class="form-control" value="${p ? p.a : ""}" aria-label="${esc(m.away)} goals"></div><button class="btn btn-accent w-100" id="sv" data-id="${id}">${p ? "Update prediction" : "Save prediction"}</button><div class="small text-danger mt-1" id="pe"></div>${p ? `<a class="btn btn-outline-light w-100 mt-2" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("My pick: " + m.home + " " + p.h + "–" + p.a + " " + m.away + " on Pitch Prophet. Beat me: " + location.href.split("#")[0])}">Share on WhatsApp</a>` : ""}` : `<p class="small text-secondary text-center">Predictions are closed for this match.</p>`) +
     `<h3 class="sec">Form (last 5)</h3>${lines(m.home)}${lines(m.away)}<h3 class="sec">Head to head</h3>` +
     (h.length ? `<div class="small mb-2">${esc(m.home)} ${w(m.home)} wins · ${h.length - w(m.home) - w(m.away)} draws · ${esc(m.away)} ${w(m.away)} wins</div>` + h.slice(0, 5).map(x => `<div class="fr"><span>${new Date(x.date).toLocaleDateString([], { day: "numeric", month: "short", year: "2-digit" })}</span><span>${esc(x.home)} v ${esc(x.away)}</span><span>${x.hg}–${x.ag}</span></div>`).join("") : "<div class='fr'>No previous meetings</div>");
   modal("#mm").show();
@@ -78,7 +89,7 @@ function openM(id) {
 function setMode(x) {
   mode = x; const s = x == "signup";
   $("#un").hidden = $("#agew").hidden = !s; $("#at").textContent = $("#go").textContent = s ? "Create account" : "Log in";
-  $("#sw").textContent = s ? "Have an account? Log in" : "No account? Sign up"; $("#pw").autocomplete = s ? "new-password" : "current-password"; $("#ae").textContent = "";
+  $("#sw").textContent = s ? "Have an account? Log in" : "No account? Sign up"; $("#pw").autocomplete = s ? "new-password" : "current-password"; $("#ae").textContent = ""; $("#ae").className = "text-danger small"; $("#fp").hidden = s;
 }
 
 document.addEventListener("click", async e => {
@@ -88,15 +99,19 @@ document.addEventListener("click", async e => {
     const m = M.find(x => x.id == sv.dataset.id), h = parseInt($("#ph").value, 10), a = parseInt($("#pa").value, 10);
     if (!(h >= 0 && a >= 0)) { $("#pe").textContent = "Enter both scores."; return; }
     if (!user) { modal("#mm").hide(); setMode("signup"); modal("#am").show(); return; }
-    try { await save(m, h, a); modal("#mm").hide(); render(); } catch (x) { $("#pe").textContent = "Could not save. Predictions may have locked."; }
+    try { await save(m, h, a); render(); openM(m.id); } catch (x) { $("#pe").textContent = "Could not save. Predictions may have locked."; }
   } else if (r) openM(r.dataset.id);
   else if (e.target.closest("#authBtn")) {
     if (user) { if (live) await fb.signOut(auth); else { user = null; P = {}; ui(); render(); } }
     else { setMode("login"); modal("#am").show(); }
+  } else if (e.target.closest("#fp")) {
+    const em = $("#em").value.trim(); if (!em) { $("#ae").textContent = "Type your email above first."; return; }
+    try { if (live) await fb.sendPasswordResetEmail(auth, em); $("#ae").className = "text-success small"; $("#ae").textContent = "If that email has an account, a reset link is on its way. Check spam too."; }
+    catch (x) { $("#ae").textContent = MSG[x.code] || "Could not send the email. Try again."; }
   } else if (e.target.closest("#sw")) setMode(mode == "login" ? "signup" : "login");
 });
 $("#af").addEventListener("submit", async e => {
-  e.preventDefault(); const em = $("#em").value, pw = $("#pw").value, un = $("#un").value.trim(); $("#ae").textContent = "";
+  e.preventDefault(); const em = $("#em").value, pw = $("#pw").value, un = $("#un").value.trim(); $("#ae").textContent = ""; $("#ae").className = "text-danger small";
   try {
     if (mode == "signup" && (!$("#age").checked || un.length < 3)) throw Error("Choose a username (3+ characters) and confirm you are 18+.");
     if (live) {
@@ -104,7 +119,7 @@ $("#af").addEventListener("submit", async e => {
       else await fb.signInWithEmailAndPassword(auth, em, pw);
     } else { user = { uid: "demo", name: un || "demo" }; await loadP(); ui(); render(); }
     modal("#am").hide();
-  } catch (x) { $("#ae").textContent = x.message.replace("Firebase: ", ""); }
+  } catch (x) { $("#ae").textContent = MSG[x.code] || x.message.replace("Firebase: ", ""); }
 });
 (async () => {
   if (live) {
@@ -119,4 +134,3 @@ $("#af").addEventListener("submit", async e => {
   });
   else { await loadP(); ui(); render(); }
 })();
-
